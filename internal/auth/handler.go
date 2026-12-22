@@ -231,7 +231,7 @@ func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if h.savePassword != nil {
-		if err := h.savePassword(r.Context(), newHash, false); err != nil {
+		if err = h.savePassword(r.Context(), newHash, false); err != nil {
 			slog.Error("persist new admin password failed", "error", err)
 			writeJSONError(w, http.StatusInternalServerError, "internal_error", "保存新密码失败")
 			return
@@ -243,7 +243,7 @@ func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 	h.mustChangePassword = false
 	h.mu.Unlock()
 
-	if err := h.store.ReplaceAll(w, h.username); err != nil {
+	if err = h.store.ReplaceAll(w, h.username); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "internal_error", "刷新登录会话失败")
 		return
 	}

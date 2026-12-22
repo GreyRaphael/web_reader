@@ -20,7 +20,7 @@ func TestEnsureAndSaveAdminAuthAt(t *testing.T) {
 	if !state.Seeded || !state.MustChangePassword {
 		t.Fatalf("expected seeded=true mustChange=true, got %+v", state)
 	}
-	if err := bcrypt.CompareHashAndPassword(state.PasswordHash, []byte(DefaultAdminPassword)); err != nil {
+	if err = bcrypt.CompareHashAndPassword(state.PasswordHash, []byte(DefaultAdminPassword)); err != nil {
 		t.Fatalf("seeded hash mismatch: %v", err)
 	}
 	info, err := os.Stat(path)
@@ -45,7 +45,7 @@ func TestEnsureAndSaveAdminAuthAt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("generate hash: %v", err)
 	}
-	if err := SaveAdminPasswordAt(path, newHash, false); err != nil {
+	if err = SaveAdminPasswordAt(path, newHash, false); err != nil {
 		t.Fatalf("SaveAdminPasswordAt: %v", err)
 	}
 	state3, err := EnsureAdminAuthAt(path, DefaultAdminPassword)
@@ -55,7 +55,7 @@ func TestEnsureAndSaveAdminAuthAt(t *testing.T) {
 	if state3.Seeded || state3.MustChangePassword {
 		t.Fatalf("expected seeded=false mustChange=false, got %+v", state3)
 	}
-	if err := bcrypt.CompareHashAndPassword(state3.PasswordHash, []byte("UpdatedPass2026")); err != nil {
+	if err = bcrypt.CompareHashAndPassword(state3.PasswordHash, []byte("UpdatedPass2026")); err != nil {
 		t.Fatalf("updated hash mismatch: %v", err)
 	}
 }

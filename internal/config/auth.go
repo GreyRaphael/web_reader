@@ -78,7 +78,7 @@ func EnsureAdminAuthAt(path, defaultPassword string) (AuthState, error) {
 	if err != nil {
 		return AuthState{}, fmt.Errorf("hash default admin password: %w", err)
 	}
-	if err := SaveAdminPasswordAt(path, hash, true); err != nil {
+	if err = SaveAdminPasswordAt(path, hash, true); err != nil {
 		return AuthState{}, err
 	}
 	return AuthState{
@@ -109,7 +109,7 @@ func SaveAdminPasswordAt(path string, passwordHash []byte, mustChange bool) erro
 	}
 
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err = os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("create auth directory %q: %w", dir, err)
 	}
 
@@ -132,23 +132,23 @@ func SaveAdminPasswordAt(path string, passwordHash []byte, mustChange bool) erro
 		_ = tmp.Close()
 		_ = os.Remove(tmpPath)
 	}
-	if err := tmp.Chmod(0o600); err != nil {
+	if err = tmp.Chmod(0o600); err != nil {
 		cleanup()
 		return fmt.Errorf("chmod temp auth file: %w", err)
 	}
-	if _, err := tmp.Write(out); err != nil {
+	if _, err = tmp.Write(out); err != nil {
 		cleanup()
 		return fmt.Errorf("write temp auth file: %w", err)
 	}
-	if err := tmp.Sync(); err != nil {
+	if err = tmp.Sync(); err != nil {
 		cleanup()
 		return fmt.Errorf("sync temp auth file: %w", err)
 	}
-	if err := tmp.Close(); err != nil {
+	if err = tmp.Close(); err != nil {
 		_ = os.Remove(tmpPath)
 		return fmt.Errorf("close temp auth file: %w", err)
 	}
-	if err := os.Rename(tmpPath, path); err != nil {
+	if err = os.Rename(tmpPath, path); err != nil {
 		_ = os.Remove(tmpPath)
 		return fmt.Errorf("replace auth file %q: %w", path, err)
 	}
