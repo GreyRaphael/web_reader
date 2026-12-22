@@ -35,6 +35,17 @@ func NewStore(ttl time.Duration, secureCookie bool) *Store {
 }
 
 func (s *Store) Create(w http.ResponseWriter, username string) error {
+	return s.create(w, username, false)
+}
+
+// ReplaceAll revokes every existing session and issues a fresh session cookie
+// for username, ensuring other devices are signed out immediately after a
+// password change.
+func (s *Store) ReplaceAll(w http.ResponseWriter, username string) error {
+	return s.create(w, username, true)
+}
+
+func (s *Store) create(w http.ResponseWriter, username string, clearExisting bool) error {
 	var raw [32]byte
 	if _, err := rand.Read(raw[:]); err != nil {
 		return err
@@ -43,6 +54,9 @@ func (s *Store) Create(w http.ResponseWriter, username string) error {
 	digest := sha256.Sum256([]byte(token))
 	expires := s.now().Add(s.ttl)
 	s.mu.Lock()
+	if clearExisting {
+		clear(s.sessions)
+	}
 	s.sessions[digest] = Session{Username: username, ExpiresAt: expires}
 	s.mu.Unlock()
 

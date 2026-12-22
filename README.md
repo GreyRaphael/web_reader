@@ -133,40 +133,38 @@ tar -zxvf web-reader-v1.0.0-linux-amd64.tar.gz
 cd dist_bin
 ```
 
-### 2. 生成管理员密码哈希
+### 2. 默认管理员账号（无需 CLI 生成哈希）
 
-使用交互式命令生成加密密码，避免明文密码出现在 shell 历史记录中：
+程序启动时默认使用单管理员账号，**开箱即用**：
 
-```bash
-./web-reader hash-password
-```
+- 默认用户名：`admin`
+- 默认初始密码：`Admin1984`
 
-根据提示输入并确认密码，程序将输出类似于 `$2a$10$e8Z...` 的 bcrypt 哈希字符串。复制该哈希备用。
+首次启动时，后端会自动将默认密码哈希写入 `~/.config/web-reader/auth.json`（权限 `0600`；若设置了 `XDG_CONFIG_HOME` 则位于 `$XDG_CONFIG_HOME/web-reader/auth.json`），并标记为「必须修改密码」。首次登录后页面会弹出不可跳过的改密窗口，完成改密前所有业务接口都会被拦截（`403 password_change_required`）。修改后的新密码会持久化保存，重启后继续生效。
+
+> 💡 **可选**：如需在启动时直接指定自定义密码哈希，仍可使用 `./web-reader hash-password` 生成哈希并通过 `--password-hash` 或 `WEB_READER_ADMIN_PASSWORD_HASH` 传入（此时首次登录不会强制改密）。
 
 ### 3. 运行服务
 
-#### 方式 A：直接前台启动
+#### 方式 A：直接前台启动（零配置）
 
-无需显式指定 `--workspace`，程序会自动在当前用户家目录下创建并使用 `~/workspace` 目录：
+无需显式指定 `--workspace` 或密码哈希，程序会自动在当前用户家目录下创建并使用 `~/workspace` 目录：
 
 ```bash
-export WEB_READER_ADMIN_PASSWORD_HASH='$2a$10$e8Z...'
 ./web-reader
 ```
 
 控制台将输出：
 
 ```text
-2026/07/22 16:30:00 Workspace dir resolved: /home/username/workspace
-2026/07/22 16:30:00 Web Reader listening on http://0.0.0.0:8848
+2026/07/22 16:30:00 web reader starting addr=0.0.0.0:8848 workspace=/home/username/workspace admin_user=admin
 ```
 
-此时打开浏览器访问 `http://<your-server-ip>:8848` 即可使用管理员账号（默认 `admin`）登录。
+此时打开浏览器访问 `http://<your-server-ip>:8848` 即可使用默认账号 `admin` / `Admin1984` 登录并按提示修改密码。
 
 #### 方式 B：nohup 后台运行
 
 ```bash
-export WEB_READER_ADMIN_PASSWORD_HASH='$2a$10$e8Z...'
 nohup ./web-reader > web-reader.log 2>&1 &
 ```
 
@@ -180,7 +178,7 @@ nohup ./web-reader > web-reader.log 2>&1 &
    nano ~/.config/systemd/user/web-reader.service
    ```
 
-2. 写入以下内容（替换密码哈希与路径）：
+2. 写入以下内容：
    ```ini
    [Unit]
    Description=Web Reader Service
@@ -189,7 +187,6 @@ nohup ./web-reader > web-reader.log 2>&1 &
    [Service]
    Type=simple
    ExecStart=%h/bin/web-reader --addr 0.0.0.0:8848
-   Environment="WEB_READER_ADMIN_PASSWORD_HASH=$2a$10$e8Z..."
    Restart=always
    RestartSec=5s
 
@@ -222,7 +219,7 @@ nohup ./web-reader > web-reader.log 2>&1 &
 | `--addr` | `WEB_READER_ADDR` | `0.0.0.0:8848` | HTTP 服务监听地址 |
 | `--workspace` | `WEB_READER_WORKSPACE` | `~/workspace` | 只读文件空间根目录（自动展开波浪号 `~`） |
 | `--admin-user` | `WEB_READER_ADMIN_USERNAME` | `admin` | 管理员登录用户名 |
-| `--password-hash` | `WEB_READER_ADMIN_PASSWORD_HASH` | 无 | **必填**，bcrypt 加密密码哈希 |
+| `--password-hash` | `WEB_READER_ADMIN_PASSWORD_HASH` | 首次启动默认 `Admin1984`（强制改密） | 可选，显式覆盖管理员 bcrypt 密码哈希 |
 | `--session-ttl` | `WEB_READER_SESSION_TTL` | `24h` | 登录 Session 有效期 |
 | `--max-text-size` | `WEB_READER_MAX_TEXT_SIZE` | `10MiB` | 在线文本预览与编辑的文件大小上限（上限 256MiB） |
 | `--max-upload-size` | `WEB_READER_MAX_UPLOAD_SIZE` | `20MiB` | 文件上传（保存）的大小上限（上限 256MiB） |

@@ -14,6 +14,7 @@ export interface FsItem {
 export interface SessionResponse {
   authenticated: boolean
   username?: string
+  mustChangePassword?: boolean
 }
 
 export interface FileListResponse {

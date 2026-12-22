@@ -3,6 +3,7 @@ import type { SettingsResponse, UpdateCheckResponse, UpdateApplyResponse } from 
 import type { BrowseResponse } from './types'
 
 export const AUTH_EXPIRED_EVENT = 'web-reader:auth-expired'
+export const PASSWORD_CHANGE_REQUIRED_EVENT = 'web-reader:password-change-required'
 
 export class ApiError extends Error {
   readonly status: number
@@ -48,19 +49,38 @@ async function request<T>(endpoint: string, init: RequestInit = {}): Promise<T> 
 
   if (!response.ok) {
     let message = `请求失败（${response.status}）`
+    let code = ''
     const textBody = await response
       .clone()
       .text()
       .catch(() => '')
     try {
-      const payload = (await response.json()) as { error?: string; message?: string }
+      const payload = (await response.json()) as {
+        code?: string
+        error?: string
+        message?: string
+      }
+      code = payload.code || ''
       message = payload.message || payload.error || message
     } catch {
       if (textBody.trim()) message = textBody.trim()
     }
 
-    if (response.status === 401 && typeof window !== 'undefined') {
+    if (
+      response.status === 401 &&
+      !endpoint.startsWith('/api/auth/login') &&
+      !endpoint.startsWith('/api/auth/session') &&
+      !endpoint.startsWith('/api/auth/change-password') &&
+      typeof window !== 'undefined'
+    ) {
       window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT))
+    }
+    if (
+      response.status === 403 &&
+      code === 'password_change_required' &&
+      typeof window !== 'undefined'
+    ) {
+      window.dispatchEvent(new CustomEvent(PASSWORD_CHANGE_REQUIRED_EVENT))
     }
     throw new ApiError(message, response.status)
   }
@@ -74,11 +94,20 @@ export async function getSession(): Promise<SessionResponse> {
 }
 
 export async function login(username: string, password: string): Promise<SessionResponse> {
-  await request<unknown>(apiUrl('/auth/login'), {
+  return request<SessionResponse>(apiUrl('/auth/login'), {
     method: 'POST',
     body: JSON.stringify({ username, password }),
   })
-  return getSession()
+}
+
+export async function changePassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<SessionResponse> {
+  return request<SessionResponse>(apiUrl('/auth/change-password'), {
+    method: 'POST',
+    body: JSON.stringify({ currentPassword, newPassword }),
+  })
 }
 
 export async function logout(): Promise<void> {

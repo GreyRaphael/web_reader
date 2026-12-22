@@ -62,8 +62,37 @@ func runServer(args []string) error {
 		return fmt.Errorf("frontend assets error: %w", err)
 	}
 
+	passwordHash := cfg.PasswordHash
+	mustChangePassword := false
+	if !cfg.HasExplicitPasswordHash {
+		authState, err := config.EnsureAdminAuth(config.DefaultAdminPassword)
+		if err != nil {
+			return fmt.Errorf("admin auth error: %w", err)
+		}
+		passwordHash = authState.PasswordHash
+		mustChangePassword = authState.MustChangePassword
+		if authState.Seeded || authState.MustChangePassword {
+			slog.Warn("================================================================")
+			slog.Warn("⚠️  当前管理员账号正在使用默认初始密码，请首次登录后立即修改！")
+			slog.Warn("    用户名: " + cfg.Username)
+			slog.Warn("    在修改默认密码前，系统将拦截所有业务操作。")
+			slog.Warn("================================================================")
+		}
+	}
+
 	sessions := auth.NewStore(cfg.SessionTTL, cfg.SecureCookie)
-	authHandler := auth.NewHandler(cfg.Username, cfg.PasswordHash, sessions, auth.NewLoginLimiter(10, time.Minute))
+	authHandler := auth.NewHandler(
+		cfg.Username,
+		passwordHash,
+		sessions,
+		auth.NewLoginLimiter(10, time.Minute),
+		auth.WithMustChangePassword(mustChangePassword),
+		auth.WithExplicitPassword(cfg.HasExplicitPasswordHash),
+		auth.WithPasswordSaver(func(_ context.Context, hash []byte, mustChange bool) error {
+			return config.SaveAdminPassword(hash, mustChange)
+		}),
+		auth.WithChangePasswordLimiter(auth.NewLoginLimiter(20, time.Minute)),
+	)
 
 	var srvRef *http.Server
 	restartTrigger := func() {

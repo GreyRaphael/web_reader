@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { AUTH_EXPIRED_EVENT, getSession } from '@/api/client'
+import {
+  AUTH_EXPIRED_EVENT,
+  PASSWORD_CHANGE_REQUIRED_EVENT,
+  getSession,
+  logout,
+} from '@/api/client'
 import type { SessionResponse } from '@/api/types'
+import ChangePasswordModal from '@/components/ChangePasswordModal.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import LoginView from '@/views/LoginView.vue'
 import ReaderView from '@/views/ReaderView.vue'
@@ -18,8 +24,22 @@ function handleAuthenticated(value: SessionResponse): void {
   startupError.value = ''
 }
 
+function handlePasswordChanged(value: SessionResponse): void {
+  session.value = value
+  startupError.value = ''
+}
+
 function handleSignedOut(): void {
   session.value = { authenticated: false }
+}
+
+async function handleForcedLogout(): Promise<void> {
+  try {
+    await logout()
+  } catch {
+    // Clear client state regardless of server error
+  }
+  handleSignedOut()
 }
 
 function handleExpired(): void {
@@ -29,8 +49,15 @@ function handleExpired(): void {
   }
 }
 
+function handlePasswordChangeRequired(): void {
+  if (session.value.authenticated) {
+    session.value = { ...session.value, mustChangePassword: true }
+  }
+}
+
 onMounted(async () => {
   window.addEventListener(AUTH_EXPIRED_EVENT, handleExpired)
+  window.addEventListener(PASSWORD_CHANGE_REQUIRED_EVENT, handlePasswordChangeRequired)
   try {
     session.value = await getSession()
   } catch (error) {
@@ -42,6 +69,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener(AUTH_EXPIRED_EVENT, handleExpired)
+  window.removeEventListener(PASSWORD_CHANGE_REQUIRED_EVENT, handlePasswordChangeRequired)
 })
 </script>
 
@@ -52,8 +80,16 @@ onBeforeUnmount(() => {
     <p>正在连接工作区…</p>
   </div>
   <ErrorBoundary v-else :reset-key="session.username">
+    <main v-if="session.authenticated && session.mustChangePassword" class="app-loading">
+      <ChangePasswordModal
+        :open="true"
+        :forced="true"
+        @changed="handlePasswordChanged"
+        @logout="handleForcedLogout"
+      />
+    </main>
     <ReaderView
-      v-if="session.authenticated"
+      v-else-if="session.authenticated"
       :username="session.username || '用户'"
       @signed-out="handleSignedOut"
     />

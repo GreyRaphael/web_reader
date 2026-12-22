@@ -17,6 +17,7 @@ import {
   storedUnboundedNumber,
 } from '@/utils/storage'
 import type { FsItem, TabItem, TextResponse } from '@/api/types'
+import ChangePasswordModal from '@/components/ChangePasswordModal.vue'
 import DocumentTabs from '@/components/DocumentTabs.vue'
 import FileTree from '@/components/FileTree.vue'
 import OutlinePanel from '@/components/OutlinePanel.vue'
@@ -75,6 +76,7 @@ function changeFontSize(delta: number) {
 const signingOut = ref(false)
 const userMenuOpen = ref(false)
 const showSettingsModal = ref(false)
+const showChangePasswordModal = ref(false)
 const terminalOpen = ref(false)
 const terminalEnabled = ref(true)
 const terminalDialogRef = ref<HTMLDialogElement | null>(null)
@@ -614,6 +616,11 @@ watch([terminalOpen, mobileViewport], async ([open, mobile]) => {
   const dialog = terminalDialogRef.value
   if (dialog && !dialog.open) dialog.showModal()
 })
+function openChangePassword(): void {
+  userMenuOpen.value = false
+  showChangePasswordModal.value = true
+}
+
 function handleGlobalClick(e: MouseEvent) {
   if (userMenuOpen.value && !(e.target as Element).closest('.user-menu-container')) {
     userMenuOpen.value = false
@@ -735,6 +742,10 @@ onBeforeUnmount(() => {
               <button class="user-dropdown-btn" type="button" @click="openSettings">
                 <span>⚙️</span>
                 设置 (Settings)
+              </button>
+              <button class="user-dropdown-btn" type="button" @click="openChangePassword">
+                <span v-html="iconSvg('key', 14)"></span>
+                修改密码
               </button>
               <button
                 class="user-dropdown-btn danger"
@@ -866,6 +877,12 @@ onBeforeUnmount(() => {
       @close="showSettingsModal = false"
       @updated="handleWorkspaceUpdated"
       @settings-changed="terminalEnabled = $event"
+    />
+
+    <ChangePasswordModal
+      v-if="showChangePasswordModal"
+      :open="showChangePasswordModal"
+      @close="showChangePasswordModal = false"
     />
 
     <!-- Terminal: mobile full-screen dialog, desktop bottom panel -->

@@ -14,6 +14,8 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+const DefaultAdminPassword = "Admin1984"
+
 type Config struct {
 	Addr          string
 	Workspace     string
@@ -23,6 +25,9 @@ type Config struct {
 	MaxTextSize   int64
 	MaxUploadSize int64
 	SecureCookie  bool
+	// HasExplicitPasswordHash is true when --password-hash or
+	// WEB_READER_ADMIN_PASSWORD_HASH was explicitly provided.
+	HasExplicitPasswordHash bool
 }
 
 func Parse(args []string) (Config, error) {
@@ -50,17 +55,17 @@ func Parse(args []string) (Config, error) {
 	if cfg.Username == "" {
 		return Config{}, errors.New("admin username cannot be empty")
 	}
-	if passwordHash == "" {
-		return Config{}, errors.New("password hash is required (set WEB_READER_ADMIN_PASSWORD_HASH or --password-hash)")
+	if passwordHash != "" {
+		cost, err := bcrypt.Cost([]byte(passwordHash))
+		if err != nil {
+			return Config{}, fmt.Errorf("invalid bcrypt password hash: %w", err)
+		}
+		if cost < 10 {
+			return Config{}, fmt.Errorf("password hash cost %d is below the required minimum of 10", cost)
+		}
+		cfg.PasswordHash = []byte(passwordHash)
+		cfg.HasExplicitPasswordHash = true
 	}
-	if _, err := bcrypt.Cost([]byte(passwordHash)); err != nil {
-		return Config{}, fmt.Errorf("invalid bcrypt password hash: %w", err)
-	}
-	cost, _ := bcrypt.Cost([]byte(passwordHash))
-	if cost < 10 {
-		return Config{}, fmt.Errorf("password hash cost %d is below the required minimum of 10", cost)
-	}
-	cfg.PasswordHash = []byte(passwordHash)
 
 	var err error
 	cfg.SessionTTL, err = time.ParseDuration(sessionTTL)
@@ -177,7 +182,7 @@ type SavedSettings struct {
 	EnableTerminal *bool  `json:"enableTerminal,omitempty"`
 }
 
-func getSettingsFilePath() (string, error) {
+func getAppConfigDir() (string, error) {
 	configDir, err := os.UserConfigDir()
 	if err != nil {
 		home, hErr := os.UserHomeDir()
@@ -187,7 +192,15 @@ func getSettingsFilePath() (string, error) {
 		configDir = filepath.Join(home, ".config")
 	}
 	appDir := filepath.Join(configDir, "web-reader")
-	if err := os.MkdirAll(appDir, 0755); err != nil {
+	if err := os.MkdirAll(appDir, 0o700); err != nil {
+		return "", err
+	}
+	return appDir, nil
+}
+
+func getSettingsFilePath() (string, error) {
+	appDir, err := getAppConfigDir()
+	if err != nil {
 		return "", err
 	}
 	return filepath.Join(appDir, "settings.json"), nil

@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"io/fs"
@@ -537,5 +538,105 @@ func TestUpdateRoutes_Authorized(t *testing.T) {
 	}
 	if res.LatestVersion != "v1.7.2" {
 		t.Errorf("expected LatestVersion=v1.7.2, got %s", res.LatestVersion)
+	}
+}
+
+func TestForcedPasswordChangeFlow(t *testing.T) {
+	root := t.TempDir()
+	files, err := workspacefs.New(root, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authPath := filepath.Join(t.TempDir(), "auth.json")
+	state, err := config.EnsureAdminAuthAt(authPath, config.DefaultAdminPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions := auth.NewStore(time.Hour, false)
+	authHandler := auth.NewHandler(
+		"admin",
+		state.PasswordHash,
+		sessions,
+		auth.NewLoginLimiter(20, time.Minute),
+		auth.WithMustChangePassword(state.MustChangePassword),
+		auth.WithPasswordSaver(func(_ context.Context, hash []byte, mustChange bool) error {
+			return config.SaveAdminPasswordAt(authPath, hash, mustChange)
+		}),
+	)
+	assets := fstest.MapFS{
+		"index.html": &fstest.MapFile{Data: []byte(`<!doctype html><div id="app"></div>`)},
+	}
+	srv := New(Config{
+		AppConfig: config.Config{Addr: "127.0.0.1:0"},
+		Auth:      authHandler,
+		Sessions:  sessions,
+		Files:     files,
+		Assets:    fs.FS(assets),
+	})
+	handler := srv.Handler()
+
+	// Login with default password Admin1984
+	loginReq := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"username":"admin","password":"Admin1984"}`))
+	loginReq.Header.Set("Content-Type", "application/json")
+	loginReq.Header.Set("Origin", "http://example.com")
+	loginResp := httptest.NewRecorder()
+	handler.ServeHTTP(loginResp, loginReq)
+	if loginResp.Code != http.StatusOK || !strings.Contains(loginResp.Body.String(), `"mustChangePassword":true`) {
+		t.Fatalf("login status=%d body=%s", loginResp.Code, loginResp.Body.String())
+	}
+	oldCookie := loginResp.Result().Cookies()[0]
+
+	// Business endpoints are blocked while mustChangePassword is true
+	for _, target := range []string{"/api/workspace", "/api/fs/list?path=", "/api/settings"} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, authenticatedRequest(http.MethodGet, target, oldCookie))
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), `"password_change_required"`) {
+			t.Fatalf("%s expected 403 password_change_required, got %d %s", target, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Session check stays allowed
+	sessRec := httptest.NewRecorder()
+	handler.ServeHTTP(sessRec, authenticatedRequest(http.MethodGet, "/api/auth/session", oldCookie))
+	if sessRec.Code != http.StatusOK || !strings.Contains(sessRec.Body.String(), `"mustChangePassword":true`) {
+		t.Fatalf("session expected 200 mustChangePassword=true, got %d %s", sessRec.Code, sessRec.Body.String())
+	}
+
+	// Change password succeeds, rotates cookie, and unlocks business endpoints
+	changeReq := httptest.NewRequest(http.MethodPost, "/api/auth/change-password", strings.NewReader(`{"currentPassword":"Admin1984","newPassword":"NewPassword2026"}`))
+	changeReq.Header.Set("Content-Type", "application/json")
+	changeReq.Header.Set("Origin", "http://example.com")
+	changeReq.AddCookie(oldCookie)
+	changeRec := httptest.NewRecorder()
+	handler.ServeHTTP(changeRec, changeReq)
+	if changeRec.Code != http.StatusOK || !strings.Contains(changeRec.Body.String(), `"mustChangePassword":false`) {
+		t.Fatalf("change password status=%d body=%s", changeRec.Code, changeRec.Body.String())
+	}
+	newCookie := changeRec.Result().Cookies()[0]
+
+	// Old cookie revoked
+	oldRec := httptest.NewRecorder()
+	handler.ServeHTTP(oldRec, authenticatedRequest(http.MethodGet, "/api/workspace", oldCookie))
+	if oldRec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 with old cookie, got %d", oldRec.Code)
+	}
+
+	// New cookie allowed
+	wsRec := httptest.NewRecorder()
+	handler.ServeHTTP(wsRec, authenticatedRequest(http.MethodGet, "/api/workspace", newCookie))
+	if wsRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 with new cookie, got %d %s", wsRec.Code, wsRec.Body.String())
+	}
+
+	// Reload persisted auth file and verify updated password
+	reloaded, err := config.EnsureAdminAuthAt(authPath, config.DefaultAdminPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.MustChangePassword {
+		t.Fatal("expected reloaded MustChangePassword=false")
+	}
+	if err := bcrypt.CompareHashAndPassword(reloaded.PasswordHash, []byte("NewPassword2026")); err != nil {
+		t.Fatalf("reloaded hash mismatch: %v", err)
 	}
 }
