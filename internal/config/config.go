@@ -10,8 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"golang.org/x/crypto/bcrypt"
 )
 
 const DefaultAdminPassword = "Admin1984"
@@ -20,14 +18,10 @@ type Config struct {
 	Addr          string
 	Workspace     string
 	Username      string
-	PasswordHash  []byte
 	SessionTTL    time.Duration
 	MaxTextSize   int64
 	MaxUploadSize int64
 	SecureCookie  bool
-	// HasExplicitPasswordHash is true when --password-hash or
-	// WEB_READER_ADMIN_PASSWORD_HASH was explicitly provided.
-	HasExplicitPasswordHash bool
 }
 
 func Parse(args []string) (Config, error) {
@@ -41,8 +35,6 @@ func Parse(args []string) (Config, error) {
 	fs.StringVar(&cfg.Addr, "addr", envOr("WEB_READER_ADDR", "0.0.0.0:8848"), "HTTP listen address")
 	fs.StringVar(&cfg.Workspace, "workspace", os.Getenv("WEB_READER_WORKSPACE"), "workspace directory")
 	fs.StringVar(&cfg.Username, "admin-user", envOr("WEB_READER_ADMIN_USERNAME", "admin"), "administrator username")
-	passwordHash := os.Getenv("WEB_READER_ADMIN_PASSWORD_HASH")
-	fs.StringVar(&passwordHash, "password-hash", passwordHash, "administrator bcrypt password hash")
 	fs.StringVar(&sessionTTL, "session-ttl", envOr("WEB_READER_SESSION_TTL", "24h"), "session lifetime")
 	fs.StringVar(&maxTextSize, "max-text-size", envOr("WEB_READER_MAX_TEXT_SIZE", "10MiB"), "maximum text preview size")
 	fs.StringVar(&maxUploadSize, "max-upload-size", envOr("WEB_READER_MAX_UPLOAD_SIZE", "20MiB"), "maximum upload size")
@@ -54,17 +46,6 @@ func Parse(args []string) (Config, error) {
 	cfg.Username = strings.TrimSpace(cfg.Username)
 	if cfg.Username == "" {
 		return Config{}, errors.New("admin username cannot be empty")
-	}
-	if passwordHash != "" {
-		cost, err := bcrypt.Cost([]byte(passwordHash))
-		if err != nil {
-			return Config{}, fmt.Errorf("invalid bcrypt password hash: %w", err)
-		}
-		if cost < 10 {
-			return Config{}, fmt.Errorf("password hash cost %d is below the required minimum of 10", cost)
-		}
-		cfg.PasswordHash = []byte(passwordHash)
-		cfg.HasExplicitPasswordHash = true
 	}
 
 	var err error

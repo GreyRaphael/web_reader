@@ -1,9 +1,12 @@
+import os from 'node:os'
+import path from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
 
-const passwordHash = '$2a$10$icKXtl3i1EesvUogb6Qaru1gHMLMdtpYUEK3qRRuMfx..F/gfBpd2'
+const e2eConfigHome = path.join(os.tmpdir(), 'web-reader-e2e-config')
 
 export default defineConfig({
   testDir: './e2e',
+  globalSetup: './e2e/global-setup.ts',
   fullyParallel: false,
   retries: process.env.CI ? 2 : 0,
   reporter: [['list'], ['html', { open: 'never', outputFolder: '../playwright-report' }]],
@@ -13,7 +16,11 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   webServer: {
-    command: `../build/web-reader --addr 127.0.0.1:18848 --workspace ../testdata/workspace --password-hash '${passwordHash}'`,
+    command: `rm -rf "${e2eConfigHome}" && ../build/web-reader --addr 127.0.0.1:18848 --workspace ../testdata/workspace`,
+    env: {
+      ...process.env,
+      XDG_CONFIG_HOME: e2eConfigHome,
+    },
     url: 'http://127.0.0.1:18848/healthz',
     reuseExistingServer: false,
     timeout: 30_000,

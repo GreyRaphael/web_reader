@@ -142,7 +142,7 @@ cd dist_bin
 
 首次启动时，后端会自动将默认密码哈希写入 `~/.config/web-reader/auth.json`（权限 `0600`；若设置了 `XDG_CONFIG_HOME` 则位于 `$XDG_CONFIG_HOME/web-reader/auth.json`），并标记为「必须修改密码」。首次登录后页面会弹出不可跳过的改密窗口，完成改密前所有业务接口都会被拦截（`403 password_change_required`）。修改后的新密码会持久化保存，重启后继续生效。
 
-> 💡 **可选**：如需在启动时直接指定自定义密码哈希，仍可使用 `./web-reader hash-password` 生成哈希并通过 `--password-hash` 或 `WEB_READER_ADMIN_PASSWORD_HASH` 传入（此时首次登录不会强制改密）。
+> 💡 **忘记密码如何重置**：删除 `~/.config/web-reader/auth.json`（若设置了 `XDG_CONFIG_HOME` 则删除 `$XDG_CONFIG_HOME/web-reader/auth.json`）并重启服务，即可恢复默认密码 `Admin1984` 并重新触发首次登录强制改密。
 
 ### 3. 运行服务
 
@@ -219,7 +219,6 @@ nohup ./web-reader > web-reader.log 2>&1 &
 | `--addr` | `WEB_READER_ADDR` | `0.0.0.0:8848` | HTTP 服务监听地址 |
 | `--workspace` | `WEB_READER_WORKSPACE` | `~/workspace` | 只读文件空间根目录（自动展开波浪号 `~`） |
 | `--admin-user` | `WEB_READER_ADMIN_USERNAME` | `admin` | 管理员登录用户名 |
-| `--password-hash` | `WEB_READER_ADMIN_PASSWORD_HASH` | 首次启动默认 `Admin1984`（强制改密） | 可选，显式覆盖管理员 bcrypt 密码哈希 |
 | `--session-ttl` | `WEB_READER_SESSION_TTL` | `24h` | 登录 Session 有效期 |
 | `--max-text-size` | `WEB_READER_MAX_TEXT_SIZE` | `10MiB` | 在线文本预览与编辑的文件大小上限（上限 256MiB） |
 | `--max-upload-size` | `WEB_READER_MAX_UPLOAD_SIZE` | `20MiB` | 文件上传（保存）的大小上限（上限 256MiB） |

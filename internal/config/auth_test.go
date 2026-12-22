@@ -8,22 +8,6 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-func TestParseAllowsOmittedPasswordHash(t *testing.T) {
-	clearConfigEnvironment(t)
-	workspace := t.TempDir()
-
-	cfg, err := Parse([]string{"--workspace", workspace})
-	if err != nil {
-		t.Fatalf("expected parse success without password-hash, got: %v", err)
-	}
-	if cfg.HasExplicitPasswordHash {
-		t.Fatal("expected HasExplicitPasswordHash=false")
-	}
-	if len(cfg.PasswordHash) != 0 {
-		t.Fatal("expected empty PasswordHash when omitted")
-	}
-}
-
 func TestEnsureAndSaveAdminAuthAt(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "auth.json")

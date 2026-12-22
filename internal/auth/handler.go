@@ -38,12 +38,6 @@ func WithPasswordSaver(saver PasswordSaver) Option {
 	}
 }
 
-func WithExplicitPassword(explicit bool) Option {
-	return func(h *Handler) {
-		h.explicitPassword = explicit
-	}
-}
-
 func WithChangePasswordLimiter(limiter *LoginLimiter) Option {
 	return func(h *Handler) {
 		if limiter != nil {
@@ -58,7 +52,6 @@ type Handler struct {
 	username           string
 	passwordHash       []byte
 	mustChangePassword bool
-	explicitPassword   bool
 	savePassword       PasswordSaver
 	store              *Store
 	limiter            *LoginLimiter
@@ -248,12 +241,7 @@ func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 	h.mu.Lock()
 	h.passwordHash = newHash
 	h.mustChangePassword = false
-	explicit := h.explicitPassword
 	h.mu.Unlock()
-
-	if explicit {
-		slog.Warn("password changed via UI, but explicit --password-hash / WEB_READER_ADMIN_PASSWORD_HASH will override it on restart")
-	}
 
 	if err := h.store.ReplaceAll(w, h.username); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "internal_error", "刷新登录会话失败")

@@ -1,15 +1,19 @@
-# Web Reader v1.8.2
+# Web Reader v1.9.0
 
 Web Reader 是一个轻量、现代化、全功能包含的 Web 文件树阅读与 Markdown 编辑器。基于 Go 1.24 和 Vue 3 构建，前端生产资源全量内嵌在单个 Go 二进制文件中。
 
-### 🛠️ 依赖安全与版本升级
-- **ESLint 10 核心工具链升级**：将 `eslint` 升级至最新稳定版 `10.14.0`，`@eslint/js` 升级至 `10.0.1`，同步升级 `typescript-eslint`（8.72.1）与 `eslint-plugin-vue`（10.12.0），消除 ESLint 9 EOL 废弃警告。
-- **废弃子依赖治理**：
-  - 升级 `jsdom` 至 `30.1.3`（底层迁移至 `@exodus/bytes`），彻底移除了已废弃的 `whatwg-encoding`。
-  - 升级 `@vue/test-utils` 至 `2.5.1`，并通过工作区 override 将 `test-exclude` 统一至 `8.0.0`，彻底移除存在安全风险的旧版本 `glob@10.5.0`，平滑统一至 `glob@13.0.6`。
-- **DOMPurify 升级**：将 `dompurify` 升级至 `3.4.17`，强化富文本渲染的 XSS 防御能力。
-- **测试框架升级**：升级 `@playwright/test` 至 `1.64.1`。
+### ✨ 新特性：默认密码与首次登录强制改密
+- **开箱即用，无需 CLI 预生成哈希**：启动时自动使用单管理员账号 `admin` 与默认初始密码 `Admin1984`，零配置即可直接部署启动。
+- **首次登录强制改密**：密码哈希与改密状态原子持久化至 `$XDG_CONFIG_HOME/web-reader/auth.json`（默认 `~/.config/web-reader/auth.json`，权限 `0600`，配置目录权限 `0700`），与 `settings.json` 解耦并兼容现有 systemd 部署模板；完成改密前，后端会拦截所有业务接口并返回 `403 password_change_required`，仅放行会话查询、改密与退出登录。
+- **新增改密接口与弹窗**：
+  - 后端新增 `POST /api/auth/change-password`，校验同源请求、限流、原密码及新密码规则（8–72 字节且不可与原密码相同），先持久化再更新内存并通过会话轮换使其他设备的旧 Cookie 立即失效。
+  - 前端新增 `ChangePasswordModal.vue`，首次登录直接展示不可关闭的强制改密弹窗（提供“退出登录”按钮，且不提前挂载工作区触发 403）；用户菜单新增“修改密码”入口，并支持监听 `403 password_change_required` 事件。
+- **单用户设计不变**：继续保持单管理员账号模型，适合个人本地或私网部署。
 
-### 🧹 代码质量与检查优化
-- **WikiLinks 插件清理**：根据 ESLint 10 新增的 `no-useless-assignment` 规则，优化 `wikilinks.ts` 中 `targetPath` 的初始化逻辑，消除冗余赋值。
-- **Release 工作流优化**：重构 GitHub Actions 发布工作流，支持自动展示中文 Release 说明，修复矩阵多构建任务导致日志重复追加的问题。
+### 🧹 精简与重构
+- **单轨认证精简**：移除旧的 `hash-password` CLI 子命令、`cmd/web-reader/main_test.go`、`--password-hash` / `WEB_READER_ADMIN_PASSWORD_HASH` 参数及对应覆盖分支，`auth.json` 成为唯一密码来源。
+- **文档与模板更新**：更新 `README.md` 与 `deploy/web-reader.env.example`，移除旧的密码哈希配置说明，并补充忘记密码恢复方式（删除 `auth.json` 并重启服务即可恢复 `Admin1984`）。
+
+### 🧪 测试改进
+- 新增 `internal/config/auth_test.go`、`web/tests/change-password-modal.test.ts` 以及后端 `TestChangePasswordAndRequirePasswordChanged`、`TestForcedPasswordChangeFlow` 测试，并同步精简 `internal/config/config_test.go`。
+- 新增 Playwright `e2e/global-setup.ts`，每次 E2E 运行均基于独立临时 `XDG_CONFIG_HOME` 真实走通首次登录强制改密流程。

@@ -1,22 +1,17 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"time"
-
-	"golang.org/x/crypto/bcrypt"
 
 	"web_reader/internal/auth"
 	"web_reader/internal/config"
@@ -30,15 +25,6 @@ import (
 func main() {
 	if len(os.Args) > 1 && (os.Args[1] == "version" || os.Args[1] == "-version" || os.Args[1] == "--version" || os.Args[1] == "-v") {
 		fmt.Printf("web-reader %s\n", version.Get())
-		return
-	}
-
-	if len(os.Args) > 1 && os.Args[1] == "hash-password" {
-		fmt.Fprint(os.Stderr, "Password: ")
-		if err := hashPassword(os.Stdin, os.Stdout); err != nil {
-			fmt.Fprintln(os.Stderr, "hash password:", err)
-			os.Exit(1)
-		}
 		return
 	}
 
@@ -62,32 +48,25 @@ func runServer(args []string) error {
 		return fmt.Errorf("frontend assets error: %w", err)
 	}
 
-	passwordHash := cfg.PasswordHash
-	mustChangePassword := false
-	if !cfg.HasExplicitPasswordHash {
-		authState, err := config.EnsureAdminAuth(config.DefaultAdminPassword)
-		if err != nil {
-			return fmt.Errorf("admin auth error: %w", err)
-		}
-		passwordHash = authState.PasswordHash
-		mustChangePassword = authState.MustChangePassword
-		if authState.Seeded || authState.MustChangePassword {
-			slog.Warn("================================================================")
-			slog.Warn("⚠️  当前管理员账号正在使用默认初始密码，请首次登录后立即修改！")
-			slog.Warn("    用户名: " + cfg.Username)
-			slog.Warn("    在修改默认密码前，系统将拦截所有业务操作。")
-			slog.Warn("================================================================")
-		}
+	authState, err := config.EnsureAdminAuth(config.DefaultAdminPassword)
+	if err != nil {
+		return fmt.Errorf("admin auth error: %w", err)
+	}
+	if authState.Seeded || authState.MustChangePassword {
+		slog.Warn("================================================================")
+		slog.Warn("⚠️  当前管理员账号正在使用默认初始密码，请首次登录后立即修改！")
+		slog.Warn("    用户名: " + cfg.Username)
+		slog.Warn("    在修改默认密码前，系统将拦截所有业务操作。")
+		slog.Warn("================================================================")
 	}
 
 	sessions := auth.NewStore(cfg.SessionTTL, cfg.SecureCookie)
 	authHandler := auth.NewHandler(
 		cfg.Username,
-		passwordHash,
+		authState.PasswordHash,
 		sessions,
 		auth.NewLoginLimiter(10, time.Minute),
-		auth.WithMustChangePassword(mustChangePassword),
-		auth.WithExplicitPassword(cfg.HasExplicitPasswordHash),
+		auth.WithMustChangePassword(authState.MustChangePassword),
 		auth.WithPasswordSaver(func(_ context.Context, hash []byte, mustChange bool) error {
 			return config.SaveAdminPassword(hash, mustChange)
 		}),
@@ -170,25 +149,4 @@ func runServer(args []string) error {
 	<-serveErr
 	slog.Info("web reader stopped")
 	return nil
-}
-
-func hashPassword(input io.Reader, output io.Writer) error {
-	scanner := bufio.NewScanner(input)
-	scanner.Buffer(make([]byte, 1024), 64<<10)
-	if !scanner.Scan() {
-		if err := scanner.Err(); err != nil {
-			return err
-		}
-		return errors.New("no password provided")
-	}
-	password := strings.TrimSuffix(scanner.Text(), "\r")
-	if password == "" {
-		return errors.New("password cannot be empty")
-	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	if err != nil {
-		return err
-	}
-	_, err = fmt.Fprintln(output, string(hash))
-	return err
 }
